@@ -795,7 +795,10 @@ static void tp_gesture_handle(struct touchpanel_data *ts)
 
 	} else if (gesture_info_temp.gesture_type != UNKOWN_GESTURE
 	    && gesture_info_temp.gesture_type != FINGER_PRINTDOWN
-	    && gesture_info_temp.gesture_type != FRINGER_PRINTUP) {
+	    && gesture_info_temp.gesture_type != FRINGER_PRINTUP
+	    && (!ts->black_gesture_indep_support ||
+	        (gesture_info_temp.gesture_type < 32 &&
+	         (ts->gesture_enable_indep & BIT(gesture_info_temp.gesture_type))))) {
 		retval = tp_memcpy(&ts->gesture, sizeof(ts->gesture), \
 			  &gesture_info_temp, sizeof(struct gesture_info), \
 			  sizeof(struct gesture_info));
