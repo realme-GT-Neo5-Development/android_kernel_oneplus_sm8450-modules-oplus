@@ -7,7 +7,6 @@
 #include <linux/version.h>
 #include <linux/pinctrl/consumer.h>
 #include <linux/gpio.h>
-#include <linux/of_gpio.h>
 
 #define CLOSE_PD  1
 #define CLOSE_PD_CONDITION 2
@@ -127,51 +126,18 @@ static void parse_physical_sensor_common_dts(struct sensor_hw* hw, struct device
 
 }
 
-static int get_gpio_value(struct device_node *ch_node, int *gpio_value)
-{
-	int gpio_num = of_get_named_gpio(ch_node, "id-gpio", 0);
-
-	if (!gpio_is_valid(gpio_num)) {
-		pr_err("id-gpio is not valid\n");
-		return -EINVAL;
-	}
-
-	*gpio_value = gpio_get_value(gpio_num);
-	pr_info("%s, id gpio value is %d", __func__, *gpio_value);
-	return 0;
-}
-
 static void parse_magnetic_sensor_dts(struct sensor_hw* hw, struct device_node *ch_node)
 {
 	int value = 0;
 	int rc = 0;
 	int di = 0;
-	int gpio_value = 0;
-	int err = 0;
-	int distinguish_nfc = 0;
 	int soft_default_para[18] = {10000, 0, 0, 0, 0, 0, 0, 0, 10000, 0, 0, 0, 0, 0, 0, 0, 10000, 0};
 	/*set default defaut mag */
 	memcpy((void *)&hw->feature.parameter[0], (void *)&soft_default_para[0], sizeof(soft_default_para));
 	rc = of_property_read_u32(ch_node, "parameter-number", &value);
 	if (!rc && value > 0 && value < PARAMETER_NUM) {
-		rc = of_property_read_u32(ch_node, "is-need-distinguish-nfc", &distinguish_nfc);
-		if (!rc && distinguish_nfc == 1) {
-			err = get_gpio_value(ch_node, &gpio_value);
-			if (err) {
-				pr_err("%s error: get_gpio_value failed", __func__);
-				return;
-			}
-			if (gpio_value == 0) {
-				rc = of_property_read_u32_array(ch_node,
-					"soft-mag-parameter-nfc", &hw->feature.parameter[0], value);
-			} else {
-				rc = of_property_read_u32_array(ch_node,
-					"soft-mag-parameter-no-nfc", &hw->feature.parameter[0], value);
-			}
-		} else if (rc) {
-			rc = of_property_read_u32_array(ch_node,
+		rc = of_property_read_u32_array(ch_node,
 				"soft-mag-parameter", &hw->feature.parameter[0], value);
-		}
 		for (di = 0; di < value; di++) {
 			SENSOR_DEVINFO_DEBUG("soft magnetic parameter[%d] : %d\n", di,
 				hw->feature.parameter[di]);
@@ -179,7 +145,7 @@ static void parse_magnetic_sensor_dts(struct sensor_hw* hw, struct device_node *
 		return;
 	} else if (rc) {
 		int prj_id = 0;
-		int prj_dir[10];
+		int prj_dir[5];
 		struct device_node *node = ch_node;
 		struct device_node *ch_node_mag = NULL;
 		prj_id = get_project();
@@ -246,7 +212,6 @@ static void parse_proximity_sensor_dts(struct sensor_hw* hw, struct device_node 
 		"force_cali_limit",
 		"cali_jitter_limit",
 		"cal_offset_margin",
-		"is_ps_dri",
 	};
 	rc = of_property_read_u32(ch_node, "ps-type", &value);
 
@@ -265,11 +230,6 @@ static void parse_proximity_sensor_dts(struct sensor_hw* hw, struct device_node 
 
 	if (!rc) {
 		hw->feature.feature[3] = value;
-	}
-	rc = of_property_read_u32(ch_node, "alsps_off_to_idle_ms", &value);
-
-	if (!rc) {
-		hw->feature.feature[4] = value;
 	}
 
 	for (di = 0; di < ARRAY_SIZE(param); di++) {
@@ -297,8 +257,8 @@ static void parse_proximity_sensor_dts(struct sensor_hw* hw, struct device_node 
 		pr_info("parse alsps sensor reg failed\n");
 	}
 
-	SENSOR_DEVINFO_DEBUG("ps-type:%d ps_saturation:%d is_need_close_pd:%d alsps_off_to_idle_ms:%d\n",
-		hw->feature.feature[0], hw->feature.feature[1], hw->feature.feature[2], hw->feature.feature[4]);
+	SENSOR_DEVINFO_DEBUG("ps-type:%d ps_saturation:%d is_need_close_pd:%d\n",
+		hw->feature.feature[0], hw->feature.feature[1], hw->feature.feature[2]);
 }
 
 static void parse_light_sensor_dts(struct sensor_hw* hw, struct device_node *ch_node)
@@ -317,10 +277,7 @@ static void parse_light_sensor_dts(struct sensor_hw* hw, struct device_node *ch_
 		"normalization_value",
 		"use_lb_algo",
 		"para-matrix",
-		"als_ratio_type",
-		"sup_remote_proc",
-		"als_polling_timer",
-		"is_distinguish_screens"
+		"als_ratio_type"
 	};
 
 	char *light_para[] = {
@@ -346,20 +303,10 @@ static void parse_light_sensor_dts(struct sensor_hw* hw, struct device_node *ch_
 		"ir_coef_val_1",
 		"ir_coef_val_2",
 		"ir_coef_val_3",
-		"ir_coef_val_4",
+		"ir_coef_val_4"
 		/*lb para end*/
-		"polling_use_majority",
-		"k43",
-		"k51",
-		"k52",
-		"k53",
-		"k61",
-		"k62",
-		"k63",
-		"lcd_name",
-		"coef_f",
-		"lcd_als_ratio_type"
 	};
+
 	for (di = 0; di < ARRAY_SIZE(als_feature); di++) {
 		rc = of_property_read_u32(ch_node, als_feature[di], &value);
 
@@ -375,47 +322,19 @@ static void parse_light_sensor_dts(struct sensor_hw* hw, struct device_node *ch_
 
 		SENSOR_DEVINFO_DEBUG("light feature[%s] : %d\n", als_feature[di], hw->feature.feature[di]);
 	}
-	if (of_property_read_u32(ch_node, "is_distinguish_screens", &value)) {
-		for (di = 0; di < ARRAY_SIZE(light_para); di++) {
-			rc = of_property_read_u32(ch_node, light_para[di], &value);
 
-			if (!rc) {
-				hw->feature.parameter[di] = value;
-			} else if (0 == strncmp(light_para[di], "gold-reset-scale", strlen("gold-reset-scale"))) {
-				hw->feature.parameter[di] = 1001; /*set defaut value 1001*/
-			} else {
-				hw->feature.parameter[di] = 0; /*set defaut param*/
-				pr_info("parse %s failed!", light_para[di]);
-			}
-			SENSOR_DEVINFO_DEBUG("light_para[%s] : %d\n", light_para[di], hw->feature.parameter[di]);
-		}
-	} else {
-		struct device_node *node = ch_node;
-		struct device_node *ch_node_lcd_num = NULL;
-		char *lcd_name = NULL;
-		for_each_child_of_node(node, ch_node_lcd_num) {
-				if (ch_node_lcd_num == NULL) {
-					SENSOR_DEVINFO_DEBUG(" not have ch_node_lcd_num");
-					return;
-				}
-				rc = of_property_read_string(ch_node_lcd_num, "lcd_name", (const char **)&lcd_name);
-				pr_err("enter child_node lcd_name = %s\n", lcd_name);
-				if (strstr(sns_dsi_display_primary, lcd_name)) {
-					for (di = 0; di < ARRAY_SIZE(light_para); di++) {
-						rc = of_property_read_u32(ch_node_lcd_num, light_para[di], &value);
+	for (di = 0; di < ARRAY_SIZE(light_para); di++) {
+		rc = of_property_read_u32(ch_node, light_para[di], &value);
 
-						if (!rc) {
-							hw->feature.parameter[di] = value;
-						} else if (0 == strncmp(light_para[di], "gold-reset-scale", strlen("gold-reset-scale"))) {
-							hw->feature.parameter[di] = 1001; /*set defaut value 1001*/
-						} else {
-							hw->feature.parameter[di] = 0; /*set defaut param*/
-							pr_info("parse %s failed!", light_para[di]);
-						}
-						SENSOR_DEVINFO_DEBUG("light_para[%s] : %d\n", light_para[di], hw->feature.parameter[di]);
-					}
-				}
+		if (!rc) {
+			hw->feature.parameter[di] = value;
+		} else if (0 == strncmp(light_para[di], "gold-reset-scale", strlen("gold-reset-scale"))) {
+			hw->feature.parameter[di] = 1001; /*set defaut value 1001*/
+		} else {
+			hw->feature.parameter[di] = 0; /*set defaut param*/
+			pr_info("parse %s failed!", light_para[di]);
 		}
+		SENSOR_DEVINFO_DEBUG("light_para[%s] : %d\n", light_para[di], hw->feature.parameter[di]);
 	}
 }
 static void parse_light_rear_sensor_dts(struct sensor_hw* hw, struct device_node *ch_node)
@@ -503,21 +422,17 @@ static void parse_down_sar_sensor_dts(struct sensor_hw* hw, struct device_node *
 
 }
 
-static int parse_cct_sensor_dts(struct sensor_hw *hw, struct device_node *ch_node)
+static void parse_cct_sensor_dts(struct sensor_hw *hw, struct device_node *ch_node)
 {
 	int value = 0;
 	int rc = 0;
 	int di = 0;
-	int als_supt_cmdline_di = 0;
-	struct sns_display_info *dsi_info = NULL;
 	char *feature[] = {
 		"decoupled-driver",
 		"publish-sensors",
 		"is-ch-dri",
 		"timer-size",
-		"fac-cali-sensor",
-		"first-source",
-		"second-source"
+		"fac-cali-sensor"
 	};
 
 	char *para[] = {
@@ -534,31 +449,17 @@ static int parse_cct_sensor_dts(struct sensor_hw *hw, struct device_node *ch_nod
 	};
 
 	hw->feature.feature[0] = 1;/*default use decoupled driver oplus_cct */
-	hw->feature.feature[5] = 0;
-	dsi_info = kzalloc(sizeof(struct sns_display_info), GFP_KERNEL);
-	if (dsi_info == NULL) {
-		rc = -ENOMEM;
-		printk("[SNS] %s:kzalloc fail %d\n", __func__, rc);
-		return rc;
-	}
 
 	for (di = 0; di < ARRAY_SIZE(feature); di++) {
-		if (strstr(feature[di], "first-source") || strstr(feature[di], "second-source")) {
-			rc = of_property_read_string(ch_node, feature[di], (const char **)&dsi_info->als_supt_cmdline[als_supt_cmdline_di]);
-			if(!rc && strstr(sns_dsi_display_primary, dsi_info->als_supt_cmdline[als_supt_cmdline_di])) {
-				hw->feature.feature[5] = als_supt_cmdline_di;
-				SENSOR_DEVINFO_DEBUG("[SNS] %d panel source: %s\n", di, dsi_info->als_supt_cmdline[als_supt_cmdline_di]);
-			}
-			als_supt_cmdline_di++;
-			SENSOR_DEVINFO_DEBUG("[SNS] cct panel_idx: %d\n", hw->feature.feature[5]);
-		} else {
-			rc = of_property_read_u32(ch_node, feature[di], &value);
-			if (!rc) {
-				hw->feature.feature[di] = value;
-			}
-			SENSOR_DEVINFO_DEBUG("cct_feature[%d] : %d\n", di, hw->feature.feature[di]);
+		rc = of_property_read_u32(ch_node, feature[di], &value);
+
+		if (!rc) {
+			hw->feature.feature[di] = value;
 		}
+
+		SENSOR_DEVINFO_DEBUG("cct_feature[%d] : %d\n", di, hw->feature.feature[di]);
 	}
+
 	for (di = 0; di < ARRAY_SIZE(para); di++) {
 		rc = of_property_read_u32(ch_node, para[di], &value);
 
@@ -568,9 +469,6 @@ static int parse_cct_sensor_dts(struct sensor_hw *hw, struct device_node *ch_nod
 
 		SENSOR_DEVINFO_DEBUG("cct_parameter[%d] : %d\n", di, hw->feature.parameter[di]);
 	}
-	kfree(dsi_info);
-	dsi_info = NULL;
-	return rc;
 }
 
 static void parse_cct_rear_sensor_dts(struct sensor_hw *hw, struct device_node *ch_node)
@@ -769,12 +667,6 @@ static void parse_mag_fusion_sensor_dts(struct sensor_algorithm *algo, struct de
 {
 	int rc = 0;
 	int value = 0;
-	int di = 0;
-
-	char *para[] = {
-		"track_trigger",
-		"absolute_trigger",
-	};
 
 	rc = of_property_read_u32(ch_node, "fusion-type", &value);
 	if (!rc) {
@@ -786,20 +678,7 @@ static void parse_mag_fusion_sensor_dts(struct sensor_algorithm *algo, struct de
 		algo->feature[1] = value;
 	}
 
-	rc = of_property_read_u32(ch_node, "drop_zero", &value);
-	if (!rc) {
-		algo->feature[2] = value;
-	}
-
-	for (di = 0; di < ARRAY_SIZE(para); di++) {
-		rc = of_property_read_u32(ch_node, para[di], &value);
-		if (!rc) {
-			algo->parameter[di] = value;
-		}
-	}
-
-	SENSOR_DEVINFO_DEBUG("fusion-type:%d, fold-feature:%d, drop_zero:%d\n", algo->feature[0], algo->feature[1], algo->feature[2]);
-	SENSOR_DEVINFO_DEBUG("track_trigger:%d, absolute_trigger:%d\n", algo->parameter[0], algo->parameter[1]);
+	SENSOR_DEVINFO_DEBUG("fusion-type:%d, fold-feature:%d\n", algo->feature[0], algo->feature[1]);
 }
 
 static void parse_oplus_measurement_sensor_dts(struct sensor_algorithm *algo, struct device_node *ch_node)
@@ -823,109 +702,6 @@ static void parse_oplus_measurement_sensor_dts(struct sensor_algorithm *algo, st
 		algo->parameter[0], algo->parameter[1]);
 }
 
-static void parse_camera_protect_sensor_dts(struct sensor_algorithm *algo, struct device_node *ch_node)
-{
-	int rc = 0;
-	int value = 0;
-	rc = of_property_read_u32(ch_node, "layout_offset_x", &value);
-	if (!rc) {
-		algo->parameter[0] = value;
-	}
-
-	rc = of_property_read_u32(ch_node, "layout_offset_y", &value);
-	if (!rc) {
-		algo->parameter[1] = value;
-	}
-
-	rc = of_property_read_u32(ch_node, "init_pin", &value);
-	if (!rc) {
-		algo->parameter[2] = value;
-	}
-
-	rc = of_property_read_u32(ch_node, "is_chip_pin", &value);
-	if (!rc) {
-		algo->parameter[3] = value;
-	}
-
-	rc = of_property_read_u32(ch_node, "sup_gyro", &value);
-	if (!rc) {
-		algo->parameter[4] = value;
-	}
-
-	rc = of_property_read_u32(ch_node, "sup_amd", &value);
-	if (!rc) {
-		algo->parameter[5] = value;
-	}
-	SENSOR_DEVINFO_DEBUG("layout_offset_x: %d, layout_offset_y: %d, init_pin: %d, is_chip_pin: %d\n",
-		algo->parameter[0], algo->parameter[1], algo->parameter[2], algo->parameter[3]);
-
-	SENSOR_DEVINFO_DEBUG("sup_gyro: %d, sup_amd: %d\n",
-		algo->parameter[4], algo->parameter[5]);
-	pr_err("sup_gyro: %d, sup_amd: %d\n",
-		algo->parameter[4], algo->parameter[5]);
-}
-
-static void parse_expand_gpio_sensor_dts(struct sensor_algorithm *algo, struct device_node *ch_node)
-{
-	int rc = 0;
-	int value = 0;
-	rc = of_property_read_u32(ch_node, "aon_rst_input_gpio", &value);
-	if (!rc) {
-		algo->parameter[0] = value;
-	}
-
-	rc = of_property_read_u32(ch_node, "aon_dvdd_input_gpio", &value);
-	if (!rc) {
-		algo->parameter[1] = value;
-	}
-
-	rc = of_property_read_u32(ch_node, "aon_avdd_input_gpio", &value);
-	if (!rc) {
-		algo->parameter[2] = value;
-	}
-
-	rc = of_property_read_u32(ch_node, "bsd_sw_input_gpio", &value);
-	if (!rc) {
-		algo->parameter[3] = value;
-	}
-
-	rc = of_property_read_u32(ch_node, "gnss_en_input_gpio", &value);
-	if (!rc) {
-		algo->parameter[4] = value;
-	}
-
-	rc = of_property_read_u32(ch_node, "aon_rst_aw_output", &value);
-	if (!rc) {
-		algo->parameter[5] = value;
-	}
-
-	rc = of_property_read_u32(ch_node, "aon_dvdd_aw_output", &value);
-	if (!rc) {
-		algo->parameter[6] = value;
-	}
-
-	rc = of_property_read_u32(ch_node, "aon_avdd_aw_output", &value);
-	if (!rc) {
-		algo->parameter[7] = value;
-	}
-
-	rc = of_property_read_u32(ch_node, "bsd_sw_aw_output", &value);
-	if (!rc) {
-		algo->parameter[8] = value;
-	}
-
-	rc = of_property_read_u32(ch_node, "gnss_en_aw_output", &value);
-	if (!rc) {
-		algo->parameter[9] = value;
-	}
-
-	pr_err("aon_rst_input_gpio:%d, aon_dvdd_input_gpio:%d, aon_avdd_input_gpio:%d, bsd_sw_input_gpio:%d, gnss_en_input_gpio:%d\n",
-		algo->parameter[0], algo->parameter[1], algo->parameter[2], algo->parameter[3], algo->parameter[4]);
-
-	pr_err("aon_rst_aw_output:%d, aon_dvdd_aw_output:%d, aon_avdd_aw_output:%d, bsd_sw_aw_output:%d, gnss_en_aw_output:%d\n",
-		algo->parameter[5], algo->parameter[6], algo->parameter[7], algo->parameter[8], algo->parameter[9]);
-}
-
 static void parse_each_virtual_sensor_dts(struct sensor_algorithm *algo, struct device_node * ch_node)
 {
 	if (0 == strncmp(ch_node->name, "pickup", 6)) {
@@ -938,10 +714,6 @@ static void parse_each_virtual_sensor_dts(struct sensor_algorithm *algo, struct 
 		parse_mag_fusion_sensor_dts(algo, ch_node);
 	} else if (0 == strncmp(ch_node->name, "oplus_measurement", 17)) {
 		parse_oplus_measurement_sensor_dts(algo, ch_node);
-	} else if (0 == strncmp(ch_node->name, "camera_protect", 10)) {
-		parse_camera_protect_sensor_dts(algo, ch_node);
-	} else if (0 == strncmp(ch_node->name, "expand_gpio", 11)) {
-		parse_expand_gpio_sensor_dts(algo, ch_node);
 	} else {
 		/* do nothing */
 	}
@@ -1729,11 +1501,7 @@ static int oplus_devinfo_probe(struct platform_device *pdev)
 	return 0;
 }
 
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0))
-static void oplus_devinfo_remove(struct platform_device *pdev)
-#else /* KERNEL_VERSION(6, 1, 0) */
 static int oplus_devinfo_remove(struct platform_device *pdev)
-#endif /* KERNEL_VERSION(6, 1, 0) */
 {
 	if (g_chip) {
 		g_chip = NULL;
@@ -1751,9 +1519,7 @@ static int oplus_devinfo_remove(struct platform_device *pdev)
 
 	oplus_press_cali_data_clean();
 
-#if (LINUX_VERSION_CODE < KERNEL_VERSION(6, 12, 0))
 	return 0;
-#endif /* KERNEL_VERSION(6, 1, 0) */
 }
 
 static const struct of_device_id of_drv_match[] = {
@@ -1785,15 +1551,9 @@ module_param_string(dsi_display0, sns_dsi_display_primary, MAX_CMDLINE_PARAM_LEN
 MODULE_PARM_DESC(dsi_display0,
 	"oplus_sensor.dsi_display0=<display node> for primary dsi display node name");
 
-MODULE_PARM_DESC(dsi_display0,
-	"oplus_sensor_deviceinfo.dsi_display0=<display node> for primary dsi display node name");
-
 module_param_string(dsi_display1, sns_dsi_display_secondary, MAX_CMDLINE_PARAM_LEN, 0600);
 MODULE_PARM_DESC(dsi_display1,
 	"oplus_sensor.dsi_display1=<display node> for secondary dsi display node name");
-
-MODULE_PARM_DESC(dsi_display1,
-	"oplus_sensor_deviceinfo.dsi_display1=<display node> for secondary dsi display node name");
 
 MODULE_DESCRIPTION("sensor devinfo");
 MODULE_LICENSE("GPL");
