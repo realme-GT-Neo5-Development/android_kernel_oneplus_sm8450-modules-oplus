@@ -4,7 +4,7 @@
 
 # Each configuration option enables a list of files.
 obj-$(CONFIG_TOUCHPANEL_SYNAPTICS_S3706) += S3706/
-obj-$(CONFIG_TOUCHPANEL_SYNAPTICS_TCM_ONCELL) += Syna_tcm_oncell/
+obj-y += Syna_tcm_oncell/
 obj-y += Syna_tcm_S3910/
 obj-y += Syna_tcm_S3908/
 obj-y += TD4377_noflash/
