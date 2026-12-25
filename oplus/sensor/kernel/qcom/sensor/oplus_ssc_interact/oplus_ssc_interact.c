@@ -29,7 +29,8 @@
 
 #define FIFO_SIZE 32
 
-/*static DECLARE_KFIFO_PTR(test, struct fifo_frame);*/
+/* The Taro sensors HAL consumes four-byte display events. */
+static_assert(sizeof(struct fifo_frame) == 4);
 
 #if IS_ENABLED(CONFIG_OPLUS_SENSOR_DRM_PANEL_NOTIFY)
 /* to do */
