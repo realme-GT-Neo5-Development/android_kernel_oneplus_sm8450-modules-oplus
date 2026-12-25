@@ -401,16 +401,17 @@ static u32 pid_controller(struct oplus_thermal_data *data,
 	return power_range;
 }
 
+/* Keep in sync with drivers/thermal/cpufreq_cooling.c in the 5.10 core. */
 struct cpufreq_cooling_device {
-        u32 last_load;
-        unsigned int cpufreq_state;
-        unsigned int max_level;
-        struct em_perf_domain *em;
-        struct cpufreq_policy *policy;
-#ifndef CONFIG_SMP
-        struct time_in_idle *idle_time;
-#endif
-        struct freq_qos_request qos_req;
+	int id;
+	u32 last_load;
+	unsigned int cpufreq_state;
+	unsigned int max_level;
+	struct em_perf_domain *em;
+	struct cpufreq_policy *policy;
+	struct list_head node;
+	struct time_in_idle *idle_time;
+	struct freq_qos_request qos_req;
 };
 
 static int oplus_ipa_controller(struct oplus_thermal_data *data, int control_temp)
